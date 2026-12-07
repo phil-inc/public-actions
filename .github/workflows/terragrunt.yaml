@@ -25,6 +25,10 @@ on:
 jobs:
   terragrunt_ci:
     runs-on: ubuntu-latest
+    env:
+      # One shared provider download for every module (run-all inits many modules)
+      TF_PLUGIN_CACHE_DIR: ${{ github.workspace }}/.terraform.d/plugin-cache
+      TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE: "true"
     strategy:
       matrix:
         directory: ${{fromJson(inputs.directories)}}
@@ -60,9 +64,16 @@ jobs:
           eval $(ssh-agent)
           ssh-add "$SSH_PATH/id_rsa"
 
+      - name: Create Terraform plugin cache dir
+        run: mkdir -p "$TF_PLUGIN_CACHE_DIR"
+
+      - name: Disk usage before terragrunt
+        run: df -h
+
       - name: Terragrunt init
         id: init
-        run: terragrunt run-all init
+        # Cap parallel inits: concurrent writes to the shared plugin cache are not guaranteed safe
+        run: terragrunt run-all init --terragrunt-parallelism 4
         env:
           TERRAGRUNT_WORKING_DIR: ${{ matrix.directory }}
 
@@ -88,6 +99,10 @@ jobs:
           TERRAGRUNT_WORKING_DIR: ${{ matrix.directory }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+
+      - name: Disk usage after terragrunt
+        if: always()
+        run: df -h
 
       - uses: actions/github-script@v6
         if: ${{ github.event_name == 'pull_request' && !inputs.apply }}
