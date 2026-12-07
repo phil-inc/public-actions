@@ -72,8 +72,8 @@ jobs:
 
       - name: Terragrunt init
         id: init
-        # Cap parallel inits: concurrent writes to the shared plugin cache are not guaranteed safe
-        run: terragrunt run-all init --terragrunt-parallelism 4
+        # Serial init: parallel inits race on the shared plugin cache (a module links a provider that another init still writes, then fails the lock-file checksum)
+        run: terragrunt run-all init --terragrunt-parallelism 1
         env:
           TERRAGRUNT_WORKING_DIR: ${{ matrix.directory }}
 
